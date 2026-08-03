@@ -1,0 +1,166 @@
+/* ==================== 知识图谱主题系统 ==================== */
+
+:root, html[data-theme="panda"] {
+  --bg: #292a2b;
+  --bar-bg: #1e1f20;
+  --topbar-bg: rgba(41, 42, 43, 0.85);
+  --ink: #e6e6e6;
+  --ink-soft: #cdcdcd;
+  --muted: #818892;
+  --line: #3e424a;
+  --line-strong: #555555;
+  --accent: #ffb86c;
+  --link: #6fc1ff;
+  --card-bg: #303233;
+  --card-head-bg: #2b2d2e;
+  --card-border: #3e424a;
+  --card-radius: 6px;
+  --seg-ink: #1e1f20;
+  --dot: rgba(232, 232, 232, 0.08);
+  --edge: #787d85;
+  --edge-strong: #9298a0;
+  --node-dim-bg: rgba(44, 46, 47, 0.55);
+
+  --dom-amber: #ffb86c;
+  --dom-coral: #ff9e7a;
+  --dom-teal: #5fd4c4;
+  --dom-gold: #f2c94c;
+  --dom-pink: #ff9ec4;
+  --dom-violet: #b79bff;
+  --dom-sky: #6fc1ff;
+  --dom-sage: #8adf7e;
+  --dom-clay: #f0a06a;
+
+  --font-body: "Open Sans", "Noto Sans SC", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-head: "Open Sans", "Noto Sans SC", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, Menlo, monospace;
+}
+
+html[data-theme="jetbrains"] {
+  --bg: #191a1c;
+  --bar-bg: #151618;
+  --topbar-bg: rgba(25, 26, 28, 0.85);
+  --ink: #dfe1e5;
+  --ink-soft: #bcbec3;
+  --muted: #9ea0a8;
+  --line: #393b40;
+  --line-strong: #42454a;
+  --accent: #3574f0;
+  --link: #57a8f5;
+  --card-bg: #1e1f22;
+  --card-head-bg: #2b2d30;
+  --card-border: #42454a;
+  --card-radius: 4px;
+  --seg-ink: #ffffff;
+  --dot: rgba(223, 225, 229, 0.07);
+  --edge: #5b5e66;
+  --edge-strong: #7b7f88;
+  --node-dim-bg: rgba(30, 31, 34, 0.6);
+
+  --dom-amber: #edae63;
+  --dom-coral: #f0876a;
+  --dom-teal: #4fd0be;
+  --dom-gold: #e8c450;
+  --dom-pink: #f090c0;
+  --dom-violet: #ad8ff5;
+  --dom-sky: #57a8f5;
+  --dom-sage: #86db78;
+  --dom-clay: #f09b66;
+
+  --font-body: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, Roboto, sans-serif;
+  --font-head: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", Consolas, Menlo, monospace;
+}
+
+html[data-theme="claude"] {
+  --bg: #faf9f5;
+  --bar-bg: #f3f1ea;
+  --topbar-bg: rgba(250, 249, 245, 0.85);
+  --ink: #141413;
+  --ink-soft: #3d3d3a;
+  --muted: #73726c;
+  --line: rgba(31, 30, 29, 0.15);
+  --line-strong: rgba(31, 30, 29, 0.3);
+  --accent: #d97757;
+  --link: #141413;
+  --card-bg: #fffefb;
+  --card-head-bg: #f3f1ea;
+  --card-border: rgba(31, 30, 29, 0.15);
+  --card-radius: 8px;
+  --seg-ink: #fffefb;
+  --dot: rgba(31, 30, 29, 0.07);
+  --edge: #b3ab9c;
+  --edge-strong: #8a8272;
+  --node-dim-bg: rgba(255, 254, 251, 0.72);
+
+  --dom-amber: #c2803a;
+  --dom-coral: #c8553d;
+  --dom-teal: #2e8b7f;
+  --dom-gold: #a9822b;
+  --dom-pink: #bd5a83;
+  --dom-violet: #7a5bbf;
+  --dom-sky: #3a6ea5;
+  --dom-sage: #5f8f3f;
+  --dom-clay: #a06440;
+
+  --font-body: "Anthropic Serif", "Noto Serif SC", Georgia, "Times New Roman", serif;
+  --font-head: "Anthropic Serif", "Noto Serif SC", Georgia, serif;
+  --font-mono: "Anthropic Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 动画效果 */
+@keyframes animPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 6px var(--accent);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 14px var(--accent);
+    transform: scale(1.15);
+  }
+}
+
+.anim-pulse-glow {
+  animation: 2.4s ease-in-out infinite animPulseGlow;
+}
+
+/* SVG 连线流动光效动画 */
+@keyframes flow-dash {
+  0% {
+    stroke-dashoffset: var(--flow-len, 21);
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.anim-flow {
+  animation: 1s linear infinite flow-dash;
+}
+
+/* 微交互 Hover 提升 */
+.hover-lift {
+  transition: transform 0.2s cubic-bezier(0, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0, 0, 0.2, 1);
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+}
+
+.lift-1:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
