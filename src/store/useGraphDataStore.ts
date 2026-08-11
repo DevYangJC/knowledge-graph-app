@@ -326,28 +326,16 @@ export const useGraphDataStore = create<GraphDataState>((set) => ({
       };
     }),
 
+  // 性能优化：拖拽时只更新 pinnedPositions，不克隆整个 currentBoard.nodes。
+  // node.pinnedPos 字段仅在加载(setBoardData)与保存(saveCurrentBoard)时与 pinnedPositions 同步，
+  // 运行期布局/渲染均只依赖 pinnedPositions，因此无需实时回写 node.pinnedPos。
   setPinnedPosition: (id, x, y) =>
-    set((state) => {
-      const currentBoard = state.currentBoard;
-      const updatedNodes = currentBoard
-        ? (currentBoard.nodes || []).map((n) =>
-            n.id === id ? { ...n, pinnedPos: { x, y } } : n
-          )
-        : [];
-
-      return {
-        pinnedPositions: {
-          ...state.pinnedPositions,
-          [id]: { x, y }
-        },
-        currentBoard: currentBoard
-          ? {
-              ...currentBoard,
-              nodes: updatedNodes
-            }
-          : null
-      };
-    }),
+    set((state) => ({
+      pinnedPositions: {
+        ...state.pinnedPositions,
+        [id]: { x, y }
+      }
+    })),
 
   unpinNode: (id) =>
     set((state) => {

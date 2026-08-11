@@ -6,7 +6,7 @@ import { TopicNode } from './TopicNode';
 import { DomainNode } from './DomainNode';
 import { ConceptNode } from './ConceptNode';
 import { SvgEdges } from './SvgEdges';
-import { calcBezierCurve, trimLineToNodeEdge, calcQuadraticBezierMidpoint } from '../../utils/geometry';
+import { calcBezierCurve, trimLineToNodeEdge, calcQuadraticBezierMidpoint, adaptiveCurveOffset } from '../../utils/geometry';
 import { ConnectRelationModal } from '../Modals/ConnectRelationModal';
 
 interface CanvasProps {
@@ -153,6 +153,36 @@ export const Canvas: React.FC<CanvasProps> = ({
     moved: boolean;
   } | null>(null);
 
+  // 性能优化：拖拽节点时用 rAF 合并同一帧内的多次 pointermove，
+  // 避免每秒 60+ 次 setPinnedPosition 触发全量布局重算。
+  const dragRafIdRef = useRef<number | null>(null);
+  const pendingDragPosRef = useRef<{ id: string; x: number; y: number } | null>(null);
+
+  const flushDragPosition = useCallback(() => {
+    dragRafIdRef.current = null;
+    const p = pendingDragPosRef.current;
+    if (p) {
+      pendingDragPosRef.current = null;
+      setPinnedPosition(p.id, p.x, p.y);
+    }
+  }, [setPinnedPosition]);
+
+  const scheduleDragPosition = useCallback((id: string, x: number, y: number) => {
+    pendingDragPosRef.current = { id, x, y };
+    if (dragRafIdRef.current == null) {
+      dragRafIdRef.current = requestAnimationFrame(flushDragPosition);
+    }
+  }, [flushDragPosition]);
+
+  useEffect(() => {
+    return () => {
+      if (dragRafIdRef.current != null) {
+        cancelAnimationFrame(dragRafIdRef.current);
+        dragRafIdRef.current = null;
+      }
+    };
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const nodeEl = (e.target as HTMLElement).closest('[data-node-id]') as HTMLElement;
@@ -200,7 +230,8 @@ export const Canvas: React.FC<CanvasProps> = ({
         const worldX = (e.clientX - rect.left - cur.tx) / cur.z;
         const worldY = (e.clientY - rect.top - cur.ty) / cur.z;
 
-        setPinnedPosition(dragNodeRef.current.id, worldX, worldY);
+        // 用 rAF 合并同一帧内的多次 move，避免高频 setPinnedPosition
+        scheduleDragPosition(dragNodeRef.current.id, worldX, worldY);
       }
       return;
     }
@@ -222,6 +253,16 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   const handlePointerUp = () => {
     if (dragNodeRef.current) {
+      // 拖拽结束：立即提交最后一帧的位置，避免 rAF 延迟导致松手位置丢失
+      if (dragRafIdRef.current != null) {
+        cancelAnimationFrame(dragRafIdRef.current);
+        dragRafIdRef.current = null;
+        const p = pendingDragPosRef.current;
+        if (p) {
+          pendingDragPosRef.current = null;
+          setPinnedPosition(p.id, p.x, p.y);
+        }
+      }
       if (!dragNodeRef.current.moved) {
         const { id, type } = dragNodeRef.current;
         if (type === 'hub') {
@@ -267,7 +308,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         const [p1, p2] = trimLineToNodeEdge(topicPos, hubPos, 'topic', 'hub');
         edgeList.push({
           key: 's' + domain,
-          d: calcBezierCurve(p1, p2, 22),
+          d: calcBezierCurve(p1, p2, adaptiveCurveOffset(p1, p2)),
           stroke: 'var(--line)',
           w: 1.2,
           op: 0.35,
@@ -279,8 +320,15 @@ export const Canvas: React.FC<CanvasProps> = ({
     });
 
     // B. 能力域 Hub -> 展开的 Concept 节点 (及其多级递归子节点)
+    // 同源扇形展开：同一个父节点发出的多条父子边按出边索引分配曲率偏移，
+    // 中间边接近直线，两侧边弯开，像树枝自然张开。
     let drawIndex = 0;
     const expandedList = Array.from(expandedDomains || []);
+    const FAN_SPREAD = 18; // 每条出边之间的曲率偏移步进
+
+    // 统计每个父节点的出边索引
+    const parentOutIndex: Record<string, number> = {};
+
     expandedList.forEach((domain) => {
       const hubKey = '__dom__' + domain;
       const hubPos = layoutPositions[hubKey];
@@ -298,9 +346,17 @@ export const Canvas: React.FC<CanvasProps> = ({
           const parentPos = layoutPositions[concept.parentId];
           if (parentPos) {
             const [p1, p2] = trimLineToNodeEdge(parentPos, conceptPos, 'concept', 'concept');
+            // 同源扇形展开
+            const parentKey = concept.parentId;
+            const idx = parentOutIndex[parentKey] || 0;
+            parentOutIndex[parentKey] = idx + 1;
+            // 计算该父节点总出边数（用于居中）
+            const totalSiblings = conceptsInDom.filter((c) => c.parentId === parentKey).length;
+            const fanOffset = (idx - (totalSiblings - 1) / 2) * FAN_SPREAD;
+            const baseCurve = adaptiveCurveOffset(p1, p2);
             edgeList.push({
               key: 'tree-' + concept.id,
-              d: calcBezierCurve(p1, p2, 8),
+              d: calcBezierCurve(p1, p2, baseCurve * 0.5 + fanOffset),
               stroke: 'var(--accent)',
               w: isSelected ? 1.9 : 1.15,
               op: isSelected ? 1 : 0.65,
@@ -312,9 +368,15 @@ export const Canvas: React.FC<CanvasProps> = ({
           }
         } else {
           const [p1, p2] = trimLineToNodeEdge(hubPos, conceptPos, 'hub', 'concept');
+          // 同源扇形展开：Hub -> 根概念
+          const idx = parentOutIndex[hubKey] || 0;
+          parentOutIndex[hubKey] = idx + 1;
+          const totalSiblings = conceptsInDom.filter((c) => !c.parentId).length;
+          const fanOffset = (idx - (totalSiblings - 1) / 2) * FAN_SPREAD;
+          const baseCurve = adaptiveCurveOffset(p1, p2);
           edgeList.push({
             key: 'm' + concept.id,
-            d: calcBezierCurve(p1, p2, 10),
+            d: calcBezierCurve(p1, p2, baseCurve * 0.5 + fanOffset),
             stroke: 'var(--accent)',
             w: isSelected ? 1.9 : 1.15,
             op: isSelected ? 1 : 0.62,

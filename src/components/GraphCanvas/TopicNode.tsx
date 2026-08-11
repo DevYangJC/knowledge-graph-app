@@ -1,14 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import type { Position } from '../../types/graph';
-import { useGraphStore } from '../../store/useGraphStore';
+import { useGraphDataStore } from '../../store/useGraphDataStore';
+import { useUIStore } from '../../store/useUIStore';
 import { Icon } from '../Icons';
 
 interface TopicNodeProps {
   pos: Position;
 }
 
-export const TopicNode: React.FC<TopicNodeProps> = ({ pos }) => {
-  const { currentBoard, updateBoardTopic, addDomain, showConfirm } = useGraphStore();
+export const TopicNode: React.FC<TopicNodeProps> = React.memo(({ pos }) => {
+  const currentBoard = useGraphDataStore((s) => s.currentBoard);
+  const updateBoardTopic = useGraphDataStore((s) => s.updateBoardTopic);
+  const addDomain = useGraphDataStore((s) => s.addDomain);
+  const showConfirm = useUIStore((s) => s.showConfirm);
 
   const topic = currentBoard?.topic || '知识图谱';
   const subtitle = `${currentBoard?.nodes?.length || 0} 概念 · ${currentBoard?.domains?.length || 0} 能力域`;
@@ -161,4 +165,4 @@ export const TopicNode: React.FC<TopicNodeProps> = ({ pos }) => {
       </button>
     </div>
   );
-};
+});

@@ -25,6 +25,9 @@ export interface BoardState {
 
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let isSubscribedToAutoSave = false;
+// 保存动作完成后 setBoardData 会重新写入 currentBoard/expandedDomains/pinnedPositions，
+// 用此标志在 saveCurrentBoard 执行期间暂时屏蔽自动保存监听，避免循环。
+let isSavingInProgress = false;
 
 export const useBoardStore = create<BoardState>((set, get) => ({
   boardList: [],
@@ -137,6 +140,8 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     const { currentBoard, expandedDomains, pinnedPositions } = useGraphDataStore.getState();
     if (!currentBoard) return;
 
+    // 屏蔽自动保存监听：setBoardData 写回数据时会触发 state 变更，不应再次触发保存
+    isSavingInProgress = true;
     set({ isSaving: true });
     const ui = useUIStore.getState();
     ui.setIsSaving(true);
@@ -180,6 +185,8 @@ export const useBoardStore = create<BoardState>((set, get) => ({
     } finally {
       set({ isSaving: false });
       ui.setIsSaving(false);
+      // 解除屏蔽，后续用户操作可正常触发自动保存
+      isSavingInProgress = false;
     }
   },
 
@@ -197,18 +204,29 @@ export const useBoardStore = create<BoardState>((set, get) => ({
   }
 }));
 
-// Setup 2-second debounced auto-save listener on useGraphDataStore
+// Setup 500ms debounced auto-save listener on useGraphDataStore
+// 监听 currentBoard / pinnedPositions / expandedDomains 三者变化，
+// 任一变更即触发防抖保存，体感接近"修改即保存"。
 if (!isSubscribedToAutoSave) {
   isSubscribedToAutoSave = true;
   useGraphDataStore.subscribe((state, prevState) => {
-    if (state.currentBoard && state.currentBoard !== prevState.currentBoard) {
+    // 保存过程回写 setBoardData 会触发 state 变更，此时不应再次触发保存
+    if (isSavingInProgress) return;
+
+    // 拖拽节点时 setPinnedPosition 只改 pinnedPositions 不改 currentBoard，
+    // toggleDomain 只改 expandedDomains 不改 currentBoard，
+    // 因此需要同时监听三者，确保所有变更都能触发自动保存。
+    const boardChanged = state.currentBoard && state.currentBoard !== prevState.currentBoard;
+    const pinnedChanged = state.pinnedPositions !== prevState.pinnedPositions;
+    const expandedChanged = state.expandedDomains !== prevState.expandedDomains;
+    if (boardChanged || pinnedChanged || expandedChanged) {
       useUIStore.getState().setSaveStatusText('有未保存更改');
       if (autoSaveTimer) {
         clearTimeout(autoSaveTimer);
       }
       autoSaveTimer = setTimeout(() => {
         useBoardStore.getState().saveCurrentBoard();
-      }, 2000);
+      }, 500);
     }
   });
 }

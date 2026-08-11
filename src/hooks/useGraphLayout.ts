@@ -48,7 +48,7 @@ export function getDomainIcon(domainName: string): string {
 
 const NODE_SIZES: Record<string, NodeSize> = {
   topic: { hw: 155, hh: 62 },
-  hub: { hw: 92, hh: 30 },
+  hub: { hw: 130, hh: 32 },
   concept: { hw: 105, hh: 32 }
 };
 
@@ -62,17 +62,105 @@ function calcDomainAngle(index: number, total: number): number {
   return (-90 + (index * 360) / (total || 1)) * RAD;
 }
 
+// 递归子树布局所需常量
+const COL_GAP = 250; // 每深一层 X 方向增量
+const SIBLING_GAP = 16; // 不同子树之间的额外 Y 间距
+
+interface SubtreeBox {
+  // 子树占据的相对区域：以根节点为原点
+  width: number;
+  height: number;
+}
+
+/**
+ * 计算指定根节点的子树高度（用于预分配垂直空间）。
+ * 返回该子树需要的总高度（像素）。
+ */
+function computeSubtreeHeight(
+  nodeId: string,
+  childrenMap: Record<string, string[]>,
+  memo: Record<string, SubtreeBox>
+): SubtreeBox {
+  if (memo[nodeId]) return memo[nodeId];
+
+  const children = childrenMap[nodeId] || [];
+  if (children.length === 0) {
+    const size = getNodeSize(nodeId);
+    const box: SubtreeBox = { width: 0, height: size.hh * 2 };
+    memo[nodeId] = box;
+    return box;
+  }
+
+  let totalHeight = 0;
+  let maxChildWidth = 0;
+  children.forEach((childId) => {
+    const childBox = computeSubtreeHeight(childId, childrenMap, memo);
+    totalHeight += childBox.height + SIBLING_GAP;
+    if (childBox.width > maxChildWidth) maxChildWidth = childBox.width;
+  });
+  // 减去最后多余的 SIBLING_GAP
+  totalHeight -= SIBLING_GAP;
+  if (totalHeight < getNodeSize(nodeId).hh * 2) {
+    totalHeight = getNodeSize(nodeId).hh * 2;
+  }
+
+  const box: SubtreeBox = { width: COL_GAP + maxChildWidth, height: totalHeight };
+  memo[nodeId] = box;
+  return box;
+}
+
+/**
+ * 递归布局子树：给定根节点位置，递归放置所有后代节点。
+ * 返回该子树实际占用的垂直区间 [topY, bottomY]。
+ */
+function layoutSubtree(
+  nodeId: string,
+  rootPos: Position,
+  direction: number,
+  depth: number,
+  childrenMap: Record<string, string[]>,
+  subtreeBoxes: Record<string, SubtreeBox>,
+  rawPos: Record<string, Position>
+): void {
+  const children = childrenMap[nodeId] || [];
+  if (children.length === 0) return;
+
+  const myBox = subtreeBoxes[nodeId];
+  const centerY = rootPos.y;
+  const topY = centerY - myBox.height / 2;
+
+  let cursorY = topY;
+  // 按子树高度从大到小排序（大子树先放，减少空间碎片）
+  const sortedChildren = [...children].sort((a, b) => {
+    return (subtreeBoxes[b]?.height || 0) - (subtreeBoxes[a]?.height || 0);
+  });
+
+  sortedChildren.forEach((childId) => {
+    const childBox = subtreeBoxes[childId];
+    const childHeight = childBox.height;
+    const childY = cursorY + childHeight / 2;
+    const childX = rootPos.x + direction * COL_GAP;
+
+    rawPos[childId] = { x: childX, y: childY };
+    layoutSubtree(childId, { x: childX, y: childY }, direction, depth + 1, childrenMap, subtreeBoxes, rawPos);
+
+    cursorY += childHeight + SIBLING_GAP;
+  });
+}
+
+/**
+ * relaxPositions：从 O(n²) 力导向布局降级为轻微微调。
+ * 因为递归子树布局已保证初始不重叠，这里只做少量迭代修正边界情况。
+ */
 function relaxPositions(
   initialPos: Record<string, Position>,
   activeIds: string[],
   pinnedIds: Set<string>
 ): Record<string, Position> {
   const currentPos: Record<string, Position> = {};
-  const targetPos: Record<string, Position> = {};
 
   activeIds.forEach((id) => {
     currentPos[id] = { ...initialPos[id] };
-    targetPos[id] = { ...initialPos[id] };
   });
 
   const separateOverlaps = () => {
@@ -89,14 +177,13 @@ function relaxPositions(
         let dx = posA.x - posB.x;
         let dy = posA.y - posB.y;
 
-        // If nodes are at exact same coordinates, add jitter to resolve direction
         if (Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1) {
           dx = (i % 2 === 0 ? 1 : -1) * (10 + (i * 7) % 20);
           dy = (j % 2 === 0 ? 1 : -1) * (10 + (j * 7) % 20);
         }
 
-        const overlapX = sizeA.hw + sizeB.hw + 24 - Math.abs(dx);
-        const overlapY = sizeA.hh + sizeB.hh + 24 - Math.abs(dy);
+        const overlapX = sizeA.hw + sizeB.hw + 32 - Math.abs(dx);
+        const overlapY = sizeA.hh + sizeB.hh + 32 - Math.abs(dy);
 
         if (overlapX <= 0 || overlapY <= 0) continue;
         moved = true;
@@ -105,7 +192,6 @@ function relaxPositions(
         const isPinnedB = pinnedIds.has(idB);
 
         if (isPinnedA && isPinnedB) {
-          // If both are pinned but overlap heavily, separate posB slightly along Y
           posB.y += overlapY + 12;
           continue;
         }
@@ -145,18 +231,13 @@ function relaxPositions(
     });
   };
 
-  for (let step = 0; step < 180; step++) {
-    activeIds.forEach((id) => {
-      if (!pinnedIds.has(id)) {
-        currentPos[id].x += (targetPos[id].x - currentPos[id].x) * 0.06;
-        currentPos[id].y += (targetPos[id].y - currentPos[id].y) * 0.06;
-      }
-    });
+  // 降级为微调：40 次松弛 + 10 次强制分离
+  for (let step = 0; step < 40; step++) {
     separateOverlaps();
     enforcePinned();
   }
 
-  for (let step = 0; step < 50 && separateOverlaps(); step++) {
+  for (let step = 0; step < 10 && separateOverlaps(); step++) {
     enforcePinned();
   }
 
@@ -177,7 +258,7 @@ export function useGraphLayout(
       __topic__: { x: CENTER_X, y: CENTER_Y }
     };
 
-    // 1. 排布能力域 Hub 节点
+    // 1. 排布能力域 Hub 节点（圆环）
     domains.forEach((domain, idx) => {
       const angle = calcDomainAngle(idx, domains.length);
       const domKey = '__dom__' + domain;
@@ -202,50 +283,32 @@ export function useGraphLayout(
       return false;
     };
 
-    // 2. 排布展开的概念节点 (智能匹配左右方向 + 递归树级分流)
+    // 2. 递归子树布局：对每个展开的 domain，构建以 Hub 为根的子树
     domains.forEach((domain) => {
       if (!isDomainExpanded(domain)) return;
       const domKey = '__dom__' + domain;
       const hubPos = rawPos[domKey];
       const domainConcepts = nodes.filter((c) => c.domain === domain);
 
-      // 区分根概念与子概念
-      const rootConcepts = domainConcepts.filter((c) => !c.parentId);
-      const isRightSide = hubPos.x >= CENTER_X;
-      const direction = isRightSide ? 1 : -1;
-      const startX = hubPos.x + direction * 262;
-      const startY = hubPos.y - ((rootConcepts.length - 1) / 2) * 86;
-
-      rootConcepts.forEach((concept, rIdx) => {
-        rawPos[concept.id] = {
-          x: startX,
-          y: startY + rIdx * 86
-        };
+      // 构建 children 映射：Hub 的子节点 = 根概念（无 parentId 的概念节点）
+      // 概念节点的子节点 = parentId 指向它的概念节点
+      const childrenMap: Record<string, string[]> = {};
+      domainConcepts.forEach((c) => {
+        const parentKey = c.parentId || domKey;
+        if (!childrenMap[parentKey]) childrenMap[parentKey] = [];
+        childrenMap[parentKey].push(c.id);
       });
 
-      // 排布带 parentId 的多级深层节点 (按 parentId 展开并分散 Y 坐标)
-      const childConcepts = domainConcepts.filter((c) => c.parentId);
-      // Group by parentId
-      const childrenByParent: Record<string, typeof childConcepts> = {};
-      childConcepts.forEach((c) => {
-        if (c.parentId) {
-          if (!childrenByParent[c.parentId]) childrenByParent[c.parentId] = [];
-          childrenByParent[c.parentId].push(c);
-        }
-      });
+      // 预计算所有子树包围盒
+      const subtreeBoxes: Record<string, SubtreeBox> = {};
+      // Hub 本身的子树
+      computeSubtreeHeight(domKey, childrenMap, subtreeBoxes);
 
-      Object.entries(childrenByParent).forEach(([parentId, children]) => {
-        const parentP = rawPos[parentId] || hubPos;
-        const parentDir = parentP.x >= CENTER_X ? 1 : -1;
-        const subStartY = parentP.y - ((children.length - 1) / 2) * 80;
+      // 决定子树展开方向：Hub 在 Topic 右侧则向右展开，左侧则向左
+      const direction = hubPos.x >= CENTER_X ? 1 : -1;
 
-        children.forEach((child, cIdx) => {
-          rawPos[child.id] = {
-            x: parentP.x + parentDir * 240,
-            y: subStartY + cIdx * 80
-          };
-        });
-      });
+      // 递归布局 Hub 的子树
+      layoutSubtree(domKey, hubPos, direction, 1, childrenMap, subtreeBoxes, rawPos);
     });
 
     // 3. 构建活跃节点与 Pin 列表

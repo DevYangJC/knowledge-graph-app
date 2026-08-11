@@ -1,7 +1,8 @@
 import React from 'react';
 import type { GraphNode, Position } from '../../types/graph';
 import { getDomainColor } from '../../hooks/useGraphLayout';
-import { useGraphStore } from '../../store/useGraphStore';
+import { useGraphDataStore } from '../../store/useGraphDataStore';
+import { useUIStore } from '../../store/useUIStore';
 import { Icon } from '../Icons';
 
 interface ConceptNodeProps {
@@ -10,19 +11,17 @@ interface ConceptNodeProps {
   isSelected: boolean;
 }
 
-export const ConceptNode: React.FC<ConceptNodeProps> = ({
+export const ConceptNode: React.FC<ConceptNodeProps> = React.memo(({
   concept,
   pos,
   isSelected
 }) => {
   const domainColor = getDomainColor(concept.domain);
-  const {
-    quickAddChildNode,
-    searchQuery,
-    setSelectedConceptId,
-    setIsEditingNode,
-    updateNode
-  } = useGraphStore();
+  const quickAddChildNode = useGraphDataStore((s) => s.quickAddChildNode);
+  const updateNode = useGraphDataStore((s) => s.updateNode);
+  const searchQuery = useUIStore((s) => s.searchQuery);
+  const setSelectedConceptId = useUIStore((s) => s.setSelectedConceptId);
+  const setIsEditingNode = useUIStore((s) => s.setIsEditingNode);
   const isLeft = pos.x < 1400;
 
   const [isInlineEditing, setIsInlineEditing] = React.useState(false);
@@ -215,4 +214,4 @@ export const ConceptNode: React.FC<ConceptNodeProps> = ({
       </button>
     </div>
   );
-};
+});

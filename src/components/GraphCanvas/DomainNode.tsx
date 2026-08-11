@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { Position } from '../../types/graph';
-import { useGraphStore } from '../../store/useGraphStore';
+import { useGraphDataStore } from '../../store/useGraphDataStore';
+import { useUIStore } from '../../store/useUIStore';
 import { getDomainColor, getDomainIcon } from '../../hooks/useGraphLayout';
 import { Icon } from '../Icons';
 
@@ -10,12 +11,15 @@ interface DomainNodeProps {
   isOpen: boolean;
 }
 
-export const DomainNode: React.FC<DomainNodeProps> = ({
+export const DomainNode: React.FC<DomainNodeProps> = React.memo(({
   domain,
   pos,
   isOpen
 }) => {
-  const { currentBoard, searchQuery, renameDomain, quickAddConceptToDomain } = useGraphStore();
+  const currentBoard = useGraphDataStore((s) => s.currentBoard);
+  const searchQuery = useUIStore((s) => s.searchQuery);
+  const renameDomain = useGraphDataStore((s) => s.renameDomain);
+  const quickAddConceptToDomain = useGraphDataStore((s) => s.quickAddConceptToDomain);
   const color = getDomainColor(domain);
   const iconName = getDomainIcon(domain);
   const count = (currentBoard?.nodes || []).filter((n) => n.domain === domain).length;
@@ -205,4 +209,4 @@ export const DomainNode: React.FC<DomainNodeProps> = ({
       </button>
     </div>
   );
-};
+});

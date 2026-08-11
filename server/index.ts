@@ -259,6 +259,307 @@ const DEFAULT_BOARD: Board = {
   updatedAt: new Date().toISOString()
 };
 
+// LangGraph 知识图谱种子数据
+const LANGGRAPH_BOARD: Board = {
+  id: 'langgraph-kg',
+  name: 'LangGraph 知识图谱',
+  topic: 'LangGraph',
+  subtitle: '26 概念 · 6 能力域',
+  domains: [
+    '核心抽象',
+    '状态管理',
+    '图的控制流',
+    '编译与执行',
+    '持久化与记忆',
+    '多Agent架构'
+  ],
+  expandedDomains: [
+    '核心抽象',
+    '状态管理',
+    '图的控制流',
+    '编译与执行',
+    '持久化与记忆',
+    '多Agent架构'
+  ],
+  nodes: [
+    // ===== 核心抽象 =====
+    {
+      id: 'lg-stategraph',
+      title: 'StateGraph 状态图',
+      domain: '核心抽象',
+      one_liner: 'LangGraph 核心图类，以状态机为模型的有向图编排，节点接收状态并返回更新',
+      stage: 'stage-1',
+      iconName: 'tree'
+    },
+    {
+      id: 'lg-node',
+      title: 'Node 节点',
+      domain: '核心抽象',
+      parentId: 'lg-stategraph',
+      one_liner: '图中的执行单元，每个节点是一个函数或 Runnable，接收当前 State 并返回部分状态更新',
+      stage: 'stage-1',
+      iconName: 'cpu'
+    },
+    {
+      id: 'lg-edge',
+      title: 'Edge 边',
+      domain: '核心抽象',
+      parentId: 'lg-stategraph',
+      one_liner: '节点间的连接，定义状态从源节点到目标节点的流转路径',
+      stage: 'stage-1',
+      iconName: 'shuffle'
+    },
+    {
+      id: 'lg-state',
+      title: 'State 状态',
+      domain: '核心抽象',
+      parentId: 'lg-stategraph',
+      one_liner: '在图中流转的结构化数据，通过 TypedDict 或 Pydantic 定义，节点读写并更新它',
+      stage: 'stage-1',
+      iconName: 'queue'
+    },
+    {
+      id: 'lg-messages-state',
+      title: 'MessagesState 消息状态',
+      domain: '核心抽象',
+      parentId: 'lg-state',
+      one_liner: '内置预定义状态，包含 messages 列表字段并默认使用 add_messages 追加 Reducer',
+      stage: 'stage-2',
+      iconName: 'queue'
+    },
+
+    // ===== 状态管理 =====
+    {
+      id: 'lg-typeddict',
+      title: 'TypedDict 类型字典',
+      domain: '状态管理',
+      one_liner: 'Python typing 模块的类型化字典，用于声明 State 的字段结构，配合 Annotated 添加 Reducer',
+      stage: 'stage-1',
+      iconName: 'layers'
+    },
+    {
+      id: 'lg-annotations',
+      title: 'Annotations 类型标注',
+      domain: '状态管理',
+      parentId: 'lg-typeddict',
+      one_liner: 'LangGraph 的 Annotated 类型标注，为 State 字段附加 Reducer 函数以定义合并策略',
+      stage: 'stage-2',
+      iconName: 'star'
+    },
+    {
+      id: 'lg-reducers',
+      title: 'Reducers 归约器',
+      domain: '状态管理',
+      parentId: 'lg-annotations',
+      one_liner: '定义状态字段如何被合并的函数，如 add_messages 追加消息、operator.add 列表拼接',
+      stage: 'stage-2',
+      iconName: 'shuffle'
+    },
+    {
+      id: 'lg-channels',
+      title: 'Channels 通道',
+      domain: '状态管理',
+      parentId: 'lg-typeddict',
+      one_liner: 'LangGraph 底层状态通信抽象，每个 State 字段对应一个通道，由 Reducer 驱动更新',
+      stage: 'stage-2',
+      iconName: 'queue'
+    },
+
+    // ===== 图的控制流 =====
+    {
+      id: 'lg-conditional-edges',
+      title: 'Conditional Edges 条件边',
+      domain: '图的控制流',
+      one_liner: '根据当前 State 动态路由到不同目标节点，是 Agent 决策分支与循环的核心机制',
+      stage: 'stage-2',
+      iconName: 'shuffle'
+    },
+    {
+      id: 'lg-loops',
+      title: 'Loops 循环',
+      domain: '图的控制流',
+      parentId: 'lg-conditional-edges',
+      one_liner: '通过边回环让图在节点间反复流转，实现 ReAct 思考-行动-观察等迭代推理循环',
+      stage: 'stage-2',
+      iconName: 'tree'
+    },
+    {
+      id: 'lg-send-api',
+      title: 'Send API 并发分发',
+      domain: '图的控制流',
+      one_liner: '向节点动态分发多个独立输入，实现 Map-Reduce 风格的并行扇出计算',
+      stage: 'stage-2',
+      iconName: 'compass'
+    },
+    {
+      id: 'lg-command',
+      title: 'Command 指令对象',
+      domain: '图的控制流',
+      parentId: 'lg-conditional-edges',
+      one_liner: '节点返回的指令对象，声明状态更新与下一步路由，替代单纯返回状态的写法',
+      stage: 'stage-2',
+      iconName: 'star'
+    },
+    {
+      id: 'lg-entry-exit-points',
+      title: 'Entry/Exit Points 出入口',
+      domain: '图的控制流',
+      one_liner: 'START 与 END 两个特殊节点，分别标记图的执行起点与正常终止终点',
+      stage: 'stage-1',
+      iconName: 'compass'
+    },
+
+    // ===== 编译与执行 =====
+    {
+      id: 'lg-compile',
+      title: 'Compile 编译',
+      domain: '编译与执行',
+      one_liner: '将 StateGraph 连同 Checkpointer 等配置编译为可执行的 CompiledGraph 实例',
+      stage: 'stage-1',
+      iconName: 'cpu'
+    },
+    {
+      id: 'lg-checkpointer',
+      title: 'Checkpointer 检查点',
+      domain: '编译与执行',
+      parentId: 'lg-compile',
+      one_liner: '在每一步执行后持久化状态快照，支持错误恢复、时间旅行回溯与线程隔离',
+      stage: 'stage-2',
+      iconName: 'folder'
+    },
+    {
+      id: 'lg-interrupt',
+      title: 'Interrupt 中断',
+      domain: '编译与执行',
+      parentId: 'lg-checkpointer',
+      one_liner: '在节点执行前后暂停图运行，将控制权交还外部以等待人工输入或异步信号',
+      stage: 'stage-2',
+      iconName: 'alert'
+    },
+    {
+      id: 'lg-streaming',
+      title: 'Streaming 流式输出',
+      domain: '编译与执行',
+      parentId: 'lg-compile',
+      one_liner: '逐节点流式输出中间状态与 token，支持 stream 与 astream 异步迭代接口',
+      stage: 'stage-2',
+      iconName: 'shuffle'
+    },
+
+    // ===== 持久化与记忆 =====
+    {
+      id: 'lg-memory-checkpointer',
+      title: 'MemorySaver 内存检查点',
+      domain: '持久化与记忆',
+      one_liner: '基于内存的轻量检查点存储，进程重启即丢失，适合开发调试与原型验证',
+      stage: 'stage-1',
+      iconName: 'folder'
+    },
+    {
+      id: 'lg-sqlite-checkpointer',
+      title: 'SqliteSaver SQLite 检查点',
+      domain: '持久化与记忆',
+      parentId: 'lg-memory-checkpointer',
+      one_liner: '基于 SQLite 的持久化检查点存储，单机生产场景下平衡性能与可靠性',
+      stage: 'stage-2',
+      iconName: 'server'
+    },
+    {
+      id: 'lg-postgres-checkpointer',
+      title: 'PostgresSaver Postgres 检查点',
+      domain: '持久化与记忆',
+      parentId: 'lg-memory-checkpointer',
+      one_liner: '基于 Postgres 的分布式检查点存储，支持多实例共享与高并发生产部署',
+      stage: 'stage-2',
+      iconName: 'server'
+    },
+    {
+      id: 'lg-human-in-the-loop',
+      title: 'Human-in-the-Loop 人机协同',
+      domain: '持久化与记忆',
+      one_liner: '在关键节点暂停等待人工审核、确认或修改，结合 Interrupt 与 Checkpointer 实现',
+      stage: 'stage-2',
+      iconName: 'alert'
+    },
+
+    // ===== 多Agent架构 =====
+    {
+      id: 'lg-supervisor',
+      title: 'Supervisor 主管架构',
+      domain: '多Agent架构',
+      one_liner: '中心主管 Agent 统一调度多个子 Agent，由主管决定下一步调用谁并聚合结果',
+      stage: 'stage-2',
+      iconName: 'cpu'
+    },
+    {
+      id: 'lg-hierarchical',
+      title: 'Hierarchical 层级架构',
+      domain: '多Agent架构',
+      parentId: 'lg-supervisor',
+      one_liner: '多级主管嵌套的树形 Agent 编排，每个层级的主管管理其下属子 Agent',
+      stage: 'stage-2',
+      iconName: 'tree'
+    },
+    {
+      id: 'lg-swarm',
+      title: 'Swarm 群体架构',
+      domain: '多Agent架构',
+      parentId: 'lg-supervisor',
+      one_liner: 'Agent 间直接传递控制权的去中心化架构，由当前 Agent 决定下一个接管者',
+      stage: 'stage-2',
+      iconName: 'grid'
+    },
+    {
+      id: 'lg-subgraphs',
+      title: 'Subgraphs 子图',
+      domain: '多Agent架构',
+      parentId: 'lg-supervisor',
+      one_liner: '将复杂图封装为可复用的子图节点，支持嵌套组合与状态映射隔离',
+      stage: 'stage-2',
+      iconName: 'layers'
+    }
+  ],
+  edges: [
+    // 核心抽象内部与对外依赖
+    { id: 'lg-edge-sg-typeddict', fromNodeId: 'lg-stategraph', toNodeId: 'lg-typeddict', relationType: 'depends_on' },
+    { id: 'lg-edge-sg-node', fromNodeId: 'lg-stategraph', toNodeId: 'lg-node', relationType: 'depends_on' },
+    { id: 'lg-edge-sg-edge', fromNodeId: 'lg-stategraph', toNodeId: 'lg-edge', relationType: 'depends_on' },
+    { id: 'lg-edge-sg-entry', fromNodeId: 'lg-stategraph', toNodeId: 'lg-entry-exit-points', relationType: 'depends_on' },
+    { id: 'lg-edge-node-state', fromNodeId: 'lg-node', toNodeId: 'lg-state', relationType: 'calls' },
+    { id: 'lg-edge-node-reducers', fromNodeId: 'lg-node', toNodeId: 'lg-reducers', relationType: 'depends_on' },
+    { id: 'lg-edge-msg-annot', fromNodeId: 'lg-messages-state', toNodeId: 'lg-annotations', relationType: 'implements' },
+    { id: 'lg-edge-msg-reducers', fromNodeId: 'lg-messages-state', toNodeId: 'lg-reducers', relationType: 'implements' },
+    { id: 'lg-edge-annot-reducers', fromNodeId: 'lg-annotations', toNodeId: 'lg-reducers', relationType: 'depends_on' },
+    { id: 'lg-edge-state-channels', fromNodeId: 'lg-state', toNodeId: 'lg-channels', relationType: 'depends_on' },
+
+    // 图的控制流
+    { id: 'lg-edge-cond-edge', fromNodeId: 'lg-conditional-edges', toNodeId: 'lg-edge', relationType: 'implements' },
+    { id: 'lg-edge-loops-cond', fromNodeId: 'lg-loops', toNodeId: 'lg-conditional-edges', relationType: 'related' },
+    { id: 'lg-edge-send-node', fromNodeId: 'lg-send-api', toNodeId: 'lg-node', relationType: 'calls' },
+    { id: 'lg-edge-command-cond', fromNodeId: 'lg-command', toNodeId: 'lg-conditional-edges', relationType: 'implements' },
+
+    // 编译与执行
+    { id: 'lg-edge-compile-ckpt', fromNodeId: 'lg-compile', toNodeId: 'lg-checkpointer', relationType: 'depends_on' },
+    { id: 'lg-edge-ckpt-interrupt', fromNodeId: 'lg-checkpointer', toNodeId: 'lg-interrupt', relationType: 'calls' },
+    { id: 'lg-edge-stream-compile', fromNodeId: 'lg-streaming', toNodeId: 'lg-compile', relationType: 'depends_on' },
+
+    // 持久化与记忆
+    { id: 'lg-edge-mem-ckpt', fromNodeId: 'lg-memory-checkpointer', toNodeId: 'lg-checkpointer', relationType: 'implements' },
+    { id: 'lg-edge-sqlite-ckpt', fromNodeId: 'lg-sqlite-checkpointer', toNodeId: 'lg-checkpointer', relationType: 'implements' },
+    { id: 'lg-edge-pg-ckpt', fromNodeId: 'lg-postgres-checkpointer', toNodeId: 'lg-checkpointer', relationType: 'implements' },
+    { id: 'lg-edge-hitl-interrupt', fromNodeId: 'lg-human-in-the-loop', toNodeId: 'lg-interrupt', relationType: 'depends_on' },
+    { id: 'lg-edge-hitl-ckpt', fromNodeId: 'lg-human-in-the-loop', toNodeId: 'lg-checkpointer', relationType: 'depends_on' },
+
+    // 多Agent架构
+    { id: 'lg-edge-supervisor-sg', fromNodeId: 'lg-supervisor', toNodeId: 'lg-stategraph', relationType: 'implements' },
+    { id: 'lg-edge-hier-supervisor', fromNodeId: 'lg-hierarchical', toNodeId: 'lg-supervisor', relationType: 'depends_on' },
+    { id: 'lg-edge-swarm-sg', fromNodeId: 'lg-swarm', toNodeId: 'lg-stategraph', relationType: 'implements' },
+    { id: 'lg-edge-subgraphs-sg', fromNodeId: 'lg-subgraphs', toNodeId: 'lg-stategraph', relationType: 'implements' },
+    { id: 'lg-edge-subgraphs-hier', fromNodeId: 'lg-subgraphs', toNodeId: 'lg-hierarchical', relationType: 'related' }
+  ],
+  updatedAt: new Date().toISOString()
+};
+
 // Seed initial database if empty
 function ensureSeedData() {
   const summaries = getAllBoardSummaries();
@@ -268,6 +569,16 @@ function ensureSeedData() {
   }
 }
 ensureSeedData();
+
+// Seed LangGraph knowledge graph board if not already present
+function ensureLangGraphBoard() {
+  const existing = getBoardById('langgraph-kg');
+  if (!existing) {
+    console.log('[Database] Seed LangGraph knowledge graph board into SQLite database');
+    saveBoard(LANGGRAPH_BOARD);
+  }
+}
+ensureLangGraphBoard();
 
 // 1. 获取所有画板列表 (List all boards)
 app.get('/api/boards', (_req: Request, res: Response) => {

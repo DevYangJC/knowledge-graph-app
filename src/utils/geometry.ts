@@ -1,10 +1,21 @@
 import type { Position, NodeSize } from '../types/graph';
 
 const NODE_SIZES: Record<string, NodeSize> = {
-  topic: { hw: 156, hh: 82, gap: 12 },
-  hub: { hw: 116, hh: 32, gap: 11 },
-  concept: { hw: 98, hh: 27, gap: 10 }
+  topic: { hw: 156, hh: 82, gap: 16 },
+  hub: { hw: 130, hh: 32, gap: 14 },
+  concept: { hw: 98, hh: 27, gap: 14 }
 };
+
+/**
+ * 自适应曲率：根据两点距离计算合适的 curveOffset。
+ * 近距离弯小（不突兀），远距离弯大（有弧度感）。
+ */
+export function adaptiveCurveOffset(p1: Position, p2: Position): number {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const dist = Math.hypot(dx, dy);
+  return Math.max(8, Math.min(48, dist * 0.14));
+}
 
 export function calcBezierCurve(
   p1: Position,

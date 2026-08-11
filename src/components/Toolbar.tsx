@@ -54,9 +54,10 @@ export const Toolbar: React.FC = () => {
 
     setIsExporting(true);
     try {
+      // pixelRatio: 2 强制 2 倍像素比输出，保证高清（不依赖显示器 devicePixelRatio）
       const dataUrl = await toPng(canvasContainer, {
         cacheBust: true,
-        quality: 0.95
+        pixelRatio: 2
       });
       const link = document.createElement('a');
       link.download = `${currentBoard?.name || 'knowledge-graph'}.png`;

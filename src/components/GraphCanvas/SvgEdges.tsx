@@ -5,7 +5,7 @@ interface SvgEdgesProps {
   edges: Edge[];
 }
 
-export const SvgEdges: React.FC<SvgEdgesProps> = ({ edges }) => {
+export const SvgEdges: React.FC<SvgEdgesProps> = React.memo(({ edges }) => {
   return (
     <svg
       style={{
@@ -132,4 +132,4 @@ export const SvgEdges: React.FC<SvgEdgesProps> = ({ edges }) => {
       })}
     </svg>
   );
-};
+});

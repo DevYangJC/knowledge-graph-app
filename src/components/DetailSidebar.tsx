@@ -6,17 +6,18 @@ import { IconPicker } from './Modals/IconPicker';
 
 interface ConceptLinkProps {
   id: string;
+  relationTag?: string;
   onPick: (id: string) => void;
 }
 
-const ConceptLinkItem: React.FC<ConceptLinkProps> = ({ id, onPick }) => {
+const ConceptLinkItem: React.FC<ConceptLinkProps> = ({ id, relationTag, onPick }) => {
   const { currentBoard } = useGraphStore();
   const targetNode = currentBoard?.nodes.find((n) => n.id === id);
 
   return (
     <div
       onClick={() => onPick(id)}
-      className="flex items-center gap-3 hover-lift"
+      className="flex items-center gap-2 hover-lift"
       style={{
         padding: '5px 12px',
         borderRadius: 6,
@@ -26,6 +27,22 @@ const ConceptLinkItem: React.FC<ConceptLinkProps> = ({ id, onPick }) => {
         cursor: 'pointer'
       }}
     >
+      {relationTag && (
+        <span
+          style={{
+            fontSize: 10.5,
+            padding: '1px 6px',
+            borderRadius: 4,
+            background: 'var(--card-bg)',
+            border: '1px solid var(--line)',
+            color: 'var(--accent)',
+            fontWeight: 600,
+            whiteSpace: 'nowrap'
+          }}
+        >
+          {relationTag}
+        </span>
+      )}
       <span
         style={{
           fontFamily: 'var(--font-mono)',
@@ -89,26 +106,80 @@ export const DetailSidebar: React.FC = () => {
   const node = currentBoard.nodes.find((n) => n.id === selectedConceptId);
   if (!node) return null;
 
-  // 动态自动推导关联关系 (基于当前画板的 edges 边集合)
-  const prerequisites: string[] = [];
-  const related: string[] = [];
-  const applications: string[] = [];
+  // 动态自动推导关联关系 (支持 edges 边集、parentId、子节点与节点旧数据属性)
+  interface RelationItem {
+    id: string;
+    tag?: string;
+  }
 
+  const prerequisites: RelationItem[] = [];
+  const calls: RelationItem[] = [];
+  const implementsRel: RelationItem[] = [];
+  const applications: RelationItem[] = [];
+  const related: RelationItem[] = [];
+
+  const addUniqueItem = (list: RelationItem[], id: string, tag?: string) => {
+    if (!id || id === node.id) return;
+    if (!list.some((item) => item.id === id)) {
+      list.push({ id, tag });
+    }
+  };
+
+  // 1. 父节点关系
+  if (node.parentId) {
+    addUniqueItem(prerequisites, node.parentId, '父级概念');
+  }
+
+  // 2. 子节点关系 (衍生概念)
+  (currentBoard.nodes || []).forEach((n) => {
+    if (n.parentId === node.id) {
+      addUniqueItem(applications, n.id, '子级概念');
+    }
+  });
+
+  // 3. 静态数据字段 (prerequisite, related, application)
+  const legacyNode = node as any;
+  if (Array.isArray(legacyNode.prerequisite)) {
+    legacyNode.prerequisite.forEach((id: string) => addUniqueItem(prerequisites, id, '依赖项'));
+  }
+  if (Array.isArray(legacyNode.related)) {
+    legacyNode.related.forEach((id: string) => addUniqueItem(related, id, '相关项'));
+  }
+  if (Array.isArray(legacyNode.application)) {
+    legacyNode.application.forEach((id: string) => addUniqueItem(applications, id, '应用项'));
+  }
+
+  // 4. 画板 Edge 边表关联推导
   (currentBoard.edges || []).forEach((edge) => {
     if (edge.toNodeId === node.id) {
-      if (edge.relationType === 'prerequisite') prerequisites.push(edge.fromNodeId);
-      if (edge.relationType === 'related') related.push(edge.fromNodeId);
-      if (edge.relationType === 'application') applications.push(edge.fromNodeId);
+      if (edge.relationType === 'prerequisite' || edge.relationType === 'depends_on') {
+        addUniqueItem(prerequisites, edge.fromNodeId, '前置依赖');
+      } else if (edge.relationType === 'calls') {
+        addUniqueItem(calls, edge.fromNodeId, '上游调用');
+      } else if (edge.relationType === 'implements') {
+        addUniqueItem(implementsRel, edge.fromNodeId, '被实现项');
+      } else if (edge.relationType === 'application') {
+        addUniqueItem(applications, edge.fromNodeId, '基础来源');
+      } else if (edge.relationType === 'related') {
+        addUniqueItem(related, edge.fromNodeId, '相关');
+      }
     }
+
     if (edge.fromNodeId === node.id) {
-      if (edge.relationType === 'application' && !applications.includes(edge.toNodeId)) {
-        applications.push(edge.toNodeId);
-      }
-      if (edge.relationType === 'related' && !related.includes(edge.toNodeId)) {
-        related.push(edge.toNodeId);
-      }
-      if (edge.relationType === 'prerequisite' && !applications.includes(edge.toNodeId)) {
-        applications.push(edge.toNodeId);
+      if (edge.relationType === 'depends_on' || edge.relationType === 'prerequisite') {
+        if (edge.relationType === 'depends_on') {
+          addUniqueItem(prerequisites, edge.toNodeId, '依赖目标');
+        } else {
+          addUniqueItem(applications, edge.toNodeId, '下游依赖');
+        }
+      } else if (edge.relationType === 'calls') {
+        addUniqueItem(calls, edge.toNodeId, '下游调用');
+      } else if (edge.relationType === 'implements') {
+        addUniqueItem(implementsRel, edge.toNodeId, '实现接口');
+      } else if (edge.relationType === 'application') {
+        addUniqueItem(applications, edge.toNodeId, '应用落地');
+      } else if (edge.relationType === 'related') {
+        addUniqueItem(related, edge.toNodeId, '相关');
       }
     }
   });
@@ -468,24 +539,40 @@ export const DetailSidebar: React.FC = () => {
             <div className="overflow-y-auto flex-1 mt-2">
               {prerequisites.length > 0 && (
                 <SectionBlock title="前置依赖概念 (Dependencies)">
-                  {prerequisites.map((id) => (
-                    <ConceptLinkItem key={id} id={id} onPick={setSelectedConceptId} />
+                  {prerequisites.map((item) => (
+                    <ConceptLinkItem key={item.id} id={item.id} relationTag={item.tag} onPick={setSelectedConceptId} />
                   ))}
                 </SectionBlock>
               )}
 
-              {related.length > 0 && (
-                <SectionBlock title="相关概念 (Related)">
-                  {related.map((id) => (
-                    <ConceptLinkItem key={id} id={id} onPick={setSelectedConceptId} />
+              {calls.length > 0 && (
+                <SectionBlock title="数据调用关系 (Calls)">
+                  {calls.map((item) => (
+                    <ConceptLinkItem key={item.id} id={item.id} relationTag={item.tag} onPick={setSelectedConceptId} />
+                  ))}
+                </SectionBlock>
+              )}
+
+              {implementsRel.length > 0 && (
+                <SectionBlock title="架构实现关系 (Implements)">
+                  {implementsRel.map((item) => (
+                    <ConceptLinkItem key={item.id} id={item.id} relationTag={item.tag} onPick={setSelectedConceptId} />
                   ))}
                 </SectionBlock>
               )}
 
               {applications.length > 0 && (
                 <SectionBlock title="应用实例 (Applied In)">
-                  {applications.map((id) => (
-                    <ConceptLinkItem key={id} id={id} onPick={setSelectedConceptId} />
+                  {applications.map((item) => (
+                    <ConceptLinkItem key={item.id} id={item.id} relationTag={item.tag} onPick={setSelectedConceptId} />
+                  ))}
+                </SectionBlock>
+              )}
+
+              {related.length > 0 && (
+                <SectionBlock title="相关概念 (Related)">
+                  {related.map((item) => (
+                    <ConceptLinkItem key={item.id} id={item.id} relationTag={item.tag} onPick={setSelectedConceptId} />
                   ))}
                 </SectionBlock>
               )}
